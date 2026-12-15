@@ -38,8 +38,11 @@ cc1 abi "$AF" $AS || exit 1
 $LINK -install_name /usr/lib/libc++abi.dylib -o $OUT/usr/lib/libc++abi.dylib $B/abi/*.o -reexport_library $OUT/usr/lib/system/libunwind.dylib $OUT/usr/lib/libSystem.B.dylib || exit 1
 
 # libc++
-XF="-isystem $L/libcxx/include -isystem $C -I$L/libcxxabi/include -I$L/libcxx/src -I$L/libcxx/src/include -I$L/libunwind/include -I$L/libc -D_LIBCPP_BUILDING_LIBRARY -DLIBCXX_BUILDING_LIBCXXABI -D_LIBCPP_LINK_PTHREAD_LIB"
-XS=$(cd $L/libcxx/src && ls *.cpp filesystem/*.cpp ryu/*.cpp | grep -v -E "^(support|include)" | sed "s|^|$L/libcxx/src/|")
+XF="-I$L/libcxx/src/filesystem -isystem $L/libcxx/include -isystem $C -I$L/libcxxabi/include -I$L/libcxx/src -I$L/libcxx/src/include -I$L/libunwind/include -I$L/libc -D_LIBCPP_BUILDING_LIBRARY -DLIBCXX_BUILDING_LIBCXXABI -D_LIBCPP_LINK_PTHREAD_LIB"
+# std::filesystem::copy_file: libc++ takes copyfile(3) on __APPLE__; libcopyfile needs ACLs and membership first (libsystem_c leaves those out), so the build uses libc++'s own
+# fstream fallback: a copy of operations.cpp with that one #elif switched off (the source stays pristine)
+mkdir -p $B/gen; sed 's/^#elif defined(__APPLE__) || __has_include(<copyfile.h>)/#elif 0/' $L/libcxx/src/filesystem/operations.cpp > $B/gen/operations.cpp
+XS=$(cd $L/libcxx/src && ls *.cpp filesystem/*.cpp ryu/*.cpp | grep -v -E "^(support|include)|filesystem/operations.cpp" | sed "s|^|$L/libcxx/src/|"; echo $B/gen/operations.cpp)
 cc1 cxx "$XF" $XS || exit 1
 # no copyfile.h on the include path: std::filesystem::copy_file takes libc++'s own fstream fallback (Apple's build uses copyfile(3))
 GAPS=""
