@@ -33,7 +33,7 @@ $LINK -install_name /usr/lib/system/libunwind.dylib -o $OUT/usr/lib/system/libun
 
 # libc++abi
 AF="-isystem $L/libcxx/include -isystem $C -I$L/libcxxabi/include -I$L/libcxxabi/src -I$L/libcxx/src -I$L/libunwind/include -D_LIBCXXABI_BUILDING_LIBRARY -DLIBCXXABI_USE_LLVM_UNWINDER -D_LIBCPP_BUILDING_LIBRARY -D_LIBCPP_DISABLE_EXTERN_TEMPLATE"
-AS=$(ls $L/libcxxabi/src/*.cpp | grep -v -E "cxa_noexception|cxa_thread_atexit" ; ls $L/libcxxabi/src/vendor/llvm/*.cpp 2>/dev/null)
+AS=$(ls $L/libcxxabi/src/*.cpp | grep -v -E "cxa_noexception|cxa_thread_atexit" ; ls $L/libcxxabi/src/vendor/llvm/*.cpp 2>/dev/null; ls $L/libcxxabi/src/vendor/apple/*.cpp 2>/dev/null)
 cc1 abi "$AF" $AS || exit 1
 $LINK -install_name /usr/lib/libc++abi.dylib -o $OUT/usr/lib/libc++abi.dylib $B/abi/*.o -reexport_library $OUT/usr/lib/system/libunwind.dylib $OUT/usr/lib/libSystem.B.dylib || exit 1
 
