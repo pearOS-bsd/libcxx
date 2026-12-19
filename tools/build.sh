@@ -6,6 +6,7 @@
 #   HDRS:    the work directory of pearOS-bsd/dyld tools/sdk/build-dyld.sh (open header tree of the C library, libcxx-cfg/__config_site)
 #   OUT:     a root directory that must already hold usr/lib/libSystem.B.dylib (libsystem/tools/build.sh); gets the three dylibs
 # Layout as Apple's: libc++.1 re-exports libc++abi, libc++abi re-exports libunwind (a client that links -lc++ gets all three).
+HERE=$(cd "$(dirname "$0")/.." && pwd)
 L=$(cd "$1" && pwd) || exit 1; W=$(cd "$2" && pwd) || exit 1; mkdir -p "$3"; OUT=$(cd "$3" && pwd)
 [ -n "$OUT" ] || { echo "usage: $0 LLVMDIR HDRS OUT"; exit 1; }
 CC=${CC:-/usr/local/llvm21/bin/clang}; CXX=${CXX:-/usr/local/llvm21/bin/clang++}; LD=${LD64:-/usr/local/llvm21/bin/ld64.lld}
@@ -28,12 +29,12 @@ LINK="$LD -syslibroot $OUT -arch x86_64 -platform_version macos 14.0 14.0 -dylib
 
 # libunwind
 UF="-I$L/libunwind/include -I$L/libunwind/src -D_LIBUNWIND_IS_NATIVE_ONLY -D_LIBUNWIND_USE_DLADDR=0 -fno-exceptions -fno-rtti -funwind-tables -isystem $L/libcxx/include -isystem $C"
-cc1 unwind "$UF" $L/libunwind/src/libunwind.cpp $L/libunwind/src/Unwind-sjlj.c $L/libunwind/src/UnwindLevel1.c $L/libunwind/src/UnwindLevel1-gcc-ext.c $L/libunwind/src/UnwindRegistersRestore.S $L/libunwind/src/UnwindRegistersSave.S || exit 1
+cc1 unwind "$UF" $L/libunwind/src/libunwind.cpp $L/libunwind/src/Unwind-sjlj.c $L/libunwind/src/UnwindLevel1.c $L/libunwind/src/UnwindLevel1-gcc-ext.c $L/libunwind/src/UnwindRegistersRestore.S $L/libunwind/src/UnwindRegistersSave.S $HERE/compat/unw-resume.cpp || exit 1
 $LINK -install_name /usr/lib/system/libunwind.dylib -o $OUT/usr/lib/system/libunwind.dylib $B/unwind/*.o $OUT/usr/lib/libSystem.B.dylib || exit 1
 
 # libc++abi
 AF="-isystem $L/libcxx/include -isystem $C -I$L/libcxxabi/include -I$L/libcxxabi/src -I$L/libcxx/src -I$L/libunwind/include -D_LIBCXXABI_BUILDING_LIBRARY -DLIBCXXABI_USE_LLVM_UNWINDER -D_LIBCPP_BUILDING_LIBRARY -D_LIBCPP_DISABLE_EXTERN_TEMPLATE"
-AS=$(ls $L/libcxxabi/src/*.cpp | grep -v -E "cxa_noexception|cxa_thread_atexit" ; ls $L/libcxxabi/src/vendor/llvm/*.cpp 2>/dev/null; ls $L/libcxxabi/src/vendor/apple/*.cpp 2>/dev/null)
+AS=$(ls $L/libcxxabi/src/*.cpp | grep -v -E "cxa_noexception|cxa_thread_atexit" ; ls $L/libcxxabi/src/vendor/llvm/*.cpp 2>/dev/null; ls $L/libcxxabi/src/vendor/apple/*.cpp 2>/dev/null; echo $HERE/compat/typed-new.cpp)
 cc1 abi "$AF" $AS || exit 1
 $LINK -install_name /usr/lib/libc++abi.dylib -o $OUT/usr/lib/libc++abi.dylib $B/abi/*.o -reexport_library $OUT/usr/lib/system/libunwind.dylib $OUT/usr/lib/libSystem.B.dylib || exit 1
 
@@ -42,7 +43,7 @@ XF="-I$L/libcxx/src/filesystem -isystem $L/libcxx/include -isystem $C -I$L/libcx
 # std::filesystem::copy_file: libc++ takes copyfile(3) on __APPLE__; libcopyfile needs ACLs and membership first (libsystem_c leaves those out), so the build uses libc++'s own
 # fstream fallback: a copy of operations.cpp with that one #elif switched off (the source stays pristine)
 mkdir -p $B/gen; sed 's/^#elif defined(__APPLE__) || __has_include(<copyfile.h>)/#elif 0/' $L/libcxx/src/filesystem/operations.cpp > $B/gen/operations.cpp
-XS=$(cd $L/libcxx/src && ls *.cpp filesystem/*.cpp ryu/*.cpp | grep -v -E "^(support|include)|filesystem/operations.cpp" | sed "s|^|$L/libcxx/src/|"; echo $B/gen/operations.cpp)
+XS=$(cd $L/libcxx/src && ls *.cpp filesystem/*.cpp ryu/*.cpp | grep -v -E "^(support|include)|filesystem/operations.cpp" | sed "s|^|$L/libcxx/src/|"; echo $B/gen/operations.cpp; echo $HERE/compat/hardening.cpp)
 cc1 cxx "$XF" $XS || exit 1
 # no copyfile.h on the include path: std::filesystem::copy_file takes libc++'s own fstream fallback (Apple's build uses copyfile(3))
 GAPS=""
